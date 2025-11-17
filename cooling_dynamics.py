@@ -74,6 +74,7 @@ def plot_gpu_workload():
         xaxis_title="Time Step",
         yaxis_title="Power (W)"
     )
+    fig.show()
 
 if __name__ == "__main__":
     plot_gpu_workload()
