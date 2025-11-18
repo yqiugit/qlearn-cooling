@@ -1,2 +1,2 @@
-# MTHE493-Captsone
-POMDP Q Learning Solution for data centre cooling
+# MTHE493 Captsone
+Using a Q Learning approach for data centre cooling.
