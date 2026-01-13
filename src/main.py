@@ -1,0 +1,95 @@
+from tqdm import tqdm
+import matplotlib.pyplot as plt
+
+import data_center as dc
+import temp_agent as ag
+
+#hyper parameters
+learning_rate = 0.1
+discount_factor = 0.95
+n_episodes = 100
+start_epsilon = 1.0
+epsilon_decay = 0.995
+final_epsilon = 0.05
+
+#instantiate data center eviornment
+env = dc.DataCentreEnv()
+
+#instantiate learning agent
+agent = ag.TempAgent(
+    n_actions=env.action_space.n,
+    learning_rate=learning_rate,
+    discount_factor=discount_factor,
+    eps=start_epsilon,
+    eps_decay=epsilon_decay,
+    min_eps=final_epsilon,
+)
+
+reward_history = []
+
+#training loop
+for episode in tqdm(range(n_episodes)):
+    obs, info = env.reset()                     #reset enviornment at the start of every episode
+    obs = tuple(obs)                            #convert to hashable type
+
+    done = False                                
+    total_reward = 0
+
+    #store values for visulization of last episode
+    state_history = []
+    fan_history = []
+
+    while not done:
+
+        action = agent.select_action(obs)   #choose next action using eps-greedy
+        
+        # Take step in environment using selected action
+        next_obs, reward, terminated, truncated, info = env.step(action)    
+        next_obs = tuple(next_obs)      
+
+        done = truncated or terminated          #check for episode end condition
+
+        #update Q-value based on experience
+        agent.update(obs, action, reward, terminated, truncated, next_obs) 
+        obs=next_obs
+
+        temp = obs[0]
+        state_history.append(temp)          #log temp 
+
+        fan_speed = env._fan_speed          
+        fan_history.append(fan_speed)       #log fan speed
+        
+        total_reward+=reward
+
+    #decay exploration rate
+    agent.epsilon_decay()
+
+    reward_history.append(total_reward) #log total reward
+
+    print(f"Episode {episode}, total reward: {total_reward:.2f}, epsilon: {agent.eps:.3f}")
+    
+print("traning complete")
+
+#plot temp, action, and reward 
+#TODO: Better visualization
+
+plt.figure()
+plt.plot(state_history, linewidth=2)
+plt.xlabel("Time Step")
+plt.ylabel("Temperature (°C)")
+plt.title("Temperature Over Time")
+
+plt.figure()
+plt.scatter(range(len(fan_history)),fan_history)
+plt.xlabel("Time Step")
+plt.ylabel("Fan Speed (%)")
+plt.title("Fan Speed Over Time")
+plt.ylim(0, 1.0)
+plt.grid(alpha=0.3)
+
+plt.figure()
+plt.plot(reward_history)
+plt.xlabel("Episode")
+plt.ylabel("Total Reward")
+plt.title("Total Reward per Episode")
+plt.show()
