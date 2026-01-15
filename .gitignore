@@ -1,2 +1,3 @@
 gpu/
 capstone_env/
+__pycache__/
