@@ -47,7 +47,7 @@ for episode in tqdm(range(n_episodes)):
         # Take step in environment using selected action
         next_obs, reward, terminated, truncated, info = env.step(action)    
         if render_viz:
-            env.render()
+            env.render(total_reward)
         next_obs = tuple(next_obs)      
 
         done = truncated or terminated          #check for episode end condition
