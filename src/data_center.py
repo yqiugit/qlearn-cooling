@@ -58,6 +58,8 @@ class DataCentreEnv(gym.Env):
 
         super().reset(seed=seed)
 
+        self.workload_arr = tf.generate_workload_one_cluster()
+
         #initialize cluster temp and fan speed
         self._agent_temp = 25.0
         self._fan_speed = 0
@@ -114,6 +116,7 @@ class DataCentreEnv(gym.Env):
         #step end condition
         truncated = self._current_step >= self._MAX_steps
 
+        # TODO: EXPAND TO MORE CLUSTERS
         #reward and fan speed of cluster 1
         cl1_reward = rf.temperature_reward(self._agent_temp)
         self._total_reward[0]= cl1_reward
