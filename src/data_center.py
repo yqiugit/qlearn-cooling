@@ -60,8 +60,8 @@ class DataCentreEnv(gym.Env):
 
         self.workload_arr = tf.generate_workload_one_cluster()
 
-        #initialize cluster temp and fan speed
-        self._agent_temp = 25.0
+        #initialize cluster temp (to start somewhere in desriable range) and fan speed
+        self._agent_temp = np.random.uniform(18, 30)
         self._fan_speed = 0
         self._current_step = 0
 
