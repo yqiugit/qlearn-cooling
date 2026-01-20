@@ -64,6 +64,7 @@ for episode in tqdm(range(n_episodes)):
         agent.update(disc_obs, action_idx, reward, terminated, truncated, disc_next_obs) 
         disc_obs=disc_next_obs
 
+        #TODO: Fix visualization
         # temp = obs[0]
         # state_history.append(temp)          #log temp 
 
@@ -80,7 +81,7 @@ for episode in tqdm(range(n_episodes)):
 print("traning complete")
 
 #plot temp, action, and reward 
-#TODO: Better visualization
+#TODO: Fix visualization
 
 # plt.figure()
 # plt.plot(state_history, linewidth=2)
