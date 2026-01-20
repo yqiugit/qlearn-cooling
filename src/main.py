@@ -11,9 +11,10 @@ n_episodes = 100
 start_epsilon = 1.0
 epsilon_decay = 0.995
 final_epsilon = 0.05
+render_viz = True
 
 #instantiate data center eviornment
-env = dc.DataCentreEnv()
+env = dc.DataCentreEnv() 
 
 #instantiate learning agent
 agent = ag.TempAgent(
@@ -45,6 +46,8 @@ for episode in tqdm(range(n_episodes)):
         
         # Take step in environment using selected action
         next_obs, reward, terminated, truncated, info = env.step(action)    
+        if render_viz:
+            env.render(total_reward)
         next_obs = tuple(next_obs)      
 
         done = truncated or terminated          #check for episode end condition
