@@ -16,11 +16,12 @@ class DataCentreEnv(gym.Env):
         #sim params
         self._current_step = 0
         self._MAX_steps = 1500
+        self.num_gpus = 20
 
         #generate workload
         self.num_clusters = num_clusters
         self.workload_arr = np.array(
-                                        [tf.generate_workload_one_cluster() for _ in range(self.num_clusters)]
+                                        [tf.generate_workload_one_cluster(num_gpu=self.num_gpus) for _ in range(self.num_clusters)]
                                     )
 
         #temperature for observation space
@@ -35,8 +36,8 @@ class DataCentreEnv(gym.Env):
         self.action_space = gym.spaces.Discrete(3)
         self._action_to_change = {
             0: 0,
-            1: +0.05,
-            2: -0.05,
+            1: +0.1,
+            2: -0.1,
         }
 
         self.cluster_size = 20
@@ -63,7 +64,8 @@ class DataCentreEnv(gym.Env):
         super().reset(seed=seed)
 
         self.workload_arr = np.array(
-                                        [tf.generate_workload_one_cluster(num_gpu=100) for _ in range(self.num_clusters)]
+                                        [tf.generate_workload_one_cluster(num_gpu=self.num_gpus) \
+                                          for _ in range(self.num_clusters)]
                                     )
 
         #initialize cluster temp (to start somewhere in desriable range) and fan speed
@@ -105,7 +107,7 @@ class DataCentreEnv(gym.Env):
             next_temp = tf.update_temperature(
                 self._agent_temp[i],
                 self._fan_speed[i],
-                mass_flow_max = 22,
+                mass_flow_max = 30,
                 T_supply = 18,
                 Q_workload = power,
                 dt = 5,

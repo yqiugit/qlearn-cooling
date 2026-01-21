@@ -4,6 +4,12 @@ import numpy as np
 import data_center as dc
 import temp_agent as ag
 
+def discretize_obs(obs):
+    # Mapping 0°C - 60°C into 40 bins
+    # Each bin represents 1.5 degrees
+    # T / 1.5 calculates the bin index
+    return tuple(int(np.clip(T // 1.5, 0, 39)) for T in obs)
+
 def main():
     #hyper parameters
     learning_rate = 0.1
@@ -13,7 +19,7 @@ def main():
     epsilon_decay = 0.99
     final_epsilon = 0.01
     render_viz = False
-    num_clusters = 1
+    num_clusters = 2
 
     #instantiate data center eviornment
     env = dc.DataCentreEnv(num_clusters= num_clusters) 
@@ -40,19 +46,19 @@ def main():
     #training loop
     for episode in tqdm(range(n_episodes)): 
         obs, info = env.reset()                     #reset enviornment at the start of every episode
-        obs = tuple(obs)                            #convert to hashable type
+        disc_obs = discretize_obs(obs)                           #convert to hashable type
 
         done = False                                
         total_reward = 0
 
         while not done:
 
-            action_idx = agent.select_action(obs)   #choose next action using eps-greedy
+            action_idx = agent.select_action(disc_obs)   #choose next action using eps-greedy
             action = agent.action_list[action_idx]
 
             # Take step in environment using selected action
             next_obs, reward, terminated, truncated, info = env.step(action)  
-            next_obs = tuple(next_obs)
+            disc_next_obs = discretize_obs(next_obs)  
             # calculating total reward for episode 
             total_reward+=reward 
             if render_viz:
@@ -61,7 +67,7 @@ def main():
             done = truncated or terminated          #check for episode end condition
 
             #update Q-value based on experience
-            agent.update(obs, action_idx, reward, terminated, truncated, next_obs) 
+            agent.update(disc_obs, action_idx, reward, terminated, truncated, disc_next_obs) 
             obs=next_obs
 
             # Saving key data from the last episode
