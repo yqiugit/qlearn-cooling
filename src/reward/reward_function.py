@@ -16,10 +16,9 @@ def temperature_reward(T, T_min=18.0, T_max=30.0):
     reward = max(-1.0, min(1.0, reward))
     return reward
 
-def return_total_reward(airflow_consumption: list, cluster_temperature_rwd: list):
-    """Sums the negative of the airflow for each cluster and the temperature based reward for
-        each cluster"""
-    total_reward = sum(-1* airflow_consumption + cluster_temperature_rwd)
+def return_total_reward(airflow_consumption: list, cluster_temperature_rwd: list, weight_temp = 2):
+    airflow_penalty = np.sum(np.square(airflow_consumption)) 
+    total_reward = (weight_temp * sum(cluster_temperature_rwd)) - airflow_penalty
     return total_reward
     
 
