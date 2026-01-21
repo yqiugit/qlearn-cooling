@@ -13,7 +13,7 @@ def main():
     epsilon_decay = 0.99
     final_epsilon = 0.01
     render_viz = False
-    num_clusters = 1
+    num_clusters = 2
 
     #instantiate data center eviornment
     env = dc.DataCentreEnv(num_clusters= num_clusters) 
