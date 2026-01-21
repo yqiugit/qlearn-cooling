@@ -15,7 +15,7 @@ start_epsilon = 1.0
 epsilon_decay = 0.995
 final_epsilon = 0.05
 render_viz = True
-num_clusters = 2
+num_clusters = 4
 
 #instantiate data center eviornment
 env = dc.DataCentreEnv(num_clusters= num_clusters) 
