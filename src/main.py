@@ -123,8 +123,8 @@ def chart_reuslts(num_clusters, env, n_episodes, reward_history, state_history, 
         axs[1].grid(alpha=0.3)
 
         # Workload
-        axs[2].plot(workload_history[:, cluster_id], linewidth=2)
-        axs[2].set_ylabel(f"Workload")
+        axs[2].plot(workload_history[:, cluster_id] / 1000, linewidth=2)
+        axs[2].set_ylabel(f"Workload (kW)")
         axs[2].set_xlabel("Time Step")
         axs[2].grid(alpha=0.3)
 
