@@ -16,7 +16,7 @@ class DataCentreEnv(gym.Env):
         #sim params
         self._current_step = 0
         self._MAX_steps = 1500
-        self.num_gpus = 50
+        self.num_gpus = 20
 
         #generate workload
         self.num_clusters = num_clusters
