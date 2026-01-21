@@ -4,102 +4,144 @@ import numpy as np
 import data_center as dc
 import temp_agent as ag
 
-def discretize_obs(obs):
-    return tuple(int(np.clip((T - 24) // 2, 0, 20)) for T in obs)
+def main():
+    #hyper parameters
+    learning_rate = 0.1
+    discount_factor = 0.95
+    n_episodes = 500
+    start_epsilon = 1.0
+    epsilon_decay = 0.99
+    final_epsilon = 0.01
+    render_viz = False
+    num_clusters = 1
 
-#hyper parameters
-learning_rate = 0.1
-discount_factor = 0.95
-n_episodes = 100
-start_epsilon = 1.0
-epsilon_decay = 0.995
-final_epsilon = 0.05
-render_viz = True
-num_clusters = 4
+    #instantiate data center eviornment
+    env = dc.DataCentreEnv(num_clusters= num_clusters) 
 
-#instantiate data center eviornment
-env = dc.DataCentreEnv(num_clusters= num_clusters) 
-
-#instantiate learning agent
-agent = ag.TempAgent(
-    n_actions=env.action_space.n,
-    learning_rate=learning_rate,
-    discount_factor=discount_factor,
-    eps=start_epsilon,
-    eps_decay=epsilon_decay,
-    min_eps=final_epsilon,
-    num_clusters= num_clusters
-)
-
-reward_history = []
-
-#training loop
-for episode in tqdm(range(n_episodes)): 
-    obs, info = env.reset()                     #reset enviornment at the start of every episode
-    disc_obs = discretize_obs(obs)                            #convert to hashable type
-
-    done = False                                
-    total_reward = 0
+    #instantiate learning agent
+    agent = ag.TempAgent(
+        n_actions=env.action_space.n,
+        learning_rate=learning_rate,
+        discount_factor=discount_factor,
+        eps=start_epsilon,
+        eps_decay=epsilon_decay,
+        min_eps=final_epsilon,
+        num_clusters= num_clusters
+    )
 
     #store values for visulization of last episode
+    reward_history = []
     state_history = []
     fan_history = []
+    workload_history = []
 
-    while not done:
+    print(f"Training Starting for {num_clusters} clusters!")
 
-        action_idx = agent.select_action(disc_obs)   #choose next action using eps-greedy
-        action = agent.action_list[action_idx]
+    #training loop
+    for episode in tqdm(range(n_episodes)): 
+        obs, info = env.reset()                     #reset enviornment at the start of every episode
+        obs = tuple(obs)                            #convert to hashable type
 
-        # Take step in environment using selected action
-        next_obs, reward, terminated, truncated, info = env.step(action)  
-        # calculating total reward for episode 
-        total_reward+=reward 
-        if render_viz:
-            env.render(total_reward)
-        disc_next_obs = discretize_obs(next_obs)     
+        done = False                                
+        total_reward = 0
 
-        done = truncated or terminated          #check for episode end condition
+        while not done:
 
-        #update Q-value based on experience
-        agent.update(disc_obs, action_idx, reward, terminated, truncated, disc_next_obs) 
-        disc_obs=disc_next_obs
+            action_idx = agent.select_action(obs)   #choose next action using eps-greedy
+            action = agent.action_list[action_idx]
 
-        #TODO: Fix visualization
-        # temp = obs[0]
-        # state_history.append(temp)          #log temp 
+            # Take step in environment using selected action
+            next_obs, reward, terminated, truncated, info = env.step(action)  
+            next_obs = tuple(next_obs)
+            # calculating total reward for episode 
+            total_reward+=reward 
+            if render_viz:
+                env.render(total_reward)     
 
-        # fan_speed = env._fan_speed          
-        # fan_history.append(fan_speed)       #log fan speed
+            done = truncated or terminated          #check for episode end condition
 
-    #decay exploration rate
-    agent.epsilon_decay()
+            #update Q-value based on experience
+            agent.update(obs, action_idx, reward, terminated, truncated, next_obs) 
+            obs=next_obs
 
-    reward_history.append(total_reward) #log total reward
+            # Saving key data from the last episode
+            if episode == n_episodes - 1:
+                state_history.append(env._agent_temp.copy())
+                fan_history.append(env._fan_speed.copy())
+                reward_history.append(reward)
+                step_workload = np.array([
+                                env.workload_arr[i][env._current_step]
+                                for i in range(num_clusters)
+                            ])
+                workload_history.append(step_workload)
 
-    print(f"Episode {episode}, total reward: {total_reward:.2f}, epsilon: {agent.eps:.3f}")
+        #decay exploration rate
+        agent.epsilon_decay()
+
+        print(f"Episode {episode}, total reward: {total_reward:.2f}, epsilon: {agent.eps:.3f}")
+
+    # Converting to numpy arrays 
+    reward_history = np.array(reward_history)
+    state_history = np.array(state_history)
+    fan_history = np.array(fan_history)
+    workload_history = np.array(workload_history)
     
-print("traning complete")
+    chart_reuslts(num_clusters, env, n_episodes, reward_history, state_history, fan_history, workload_history)
 
-#plot temp, action, and reward 
-#TODO: Fix visualization
+def chart_reuslts(num_clusters, env, n_episodes, reward_history, state_history, fan_history, workload_history):
+    print("Traning complete! Showing Charts Now!")
 
-# plt.figure()
-# plt.plot(state_history, linewidth=2)
-# plt.xlabel("Time Step")
-# plt.ylabel("Temperature (°C)")
-# plt.title("Temperature Over Time")
+    # plot temp, action, reward and workload
+    T = state_history.shape[0]
 
-# plt.figure()
-# plt.scatter(range(len(fan_history)),fan_history)
-# plt.xlabel("Time Step")
-# plt.ylabel("Fan Speed (%)")
-# plt.title("Fan Speed Over Time")
-# plt.ylim(0, 1.0)
-# plt.grid(alpha=0.3)
+    for cluster_id in range(num_clusters):
+        fig, axs = plt.subplots(
+            3, 1,
+            figsize=(10, 8),
+            sharex=True
+        )
 
-# plt.figure()
-# plt.plot(reward_history)
-# plt.xlabel("Episode")
-# plt.ylabel("Total Reward")
-# plt.title("Total Reward per Episode")
-# plt.show()
+        fig.suptitle(f"Cluster {cluster_id} (Episode {n_episodes})", fontsize=14)
+
+        # Temperature
+        axs[0].plot(state_history[:, cluster_id], linewidth=2)
+        axs[0].axhline(
+            env.target_temp,
+            linestyle="--",
+            alpha=0.7,
+            label="Target Temp"
+        )
+
+        axs[0].set_ylabel(f"Temp (°C) ")
+        axs[0].legend()
+        axs[0].grid(alpha=0.3)
+
+        # Fan Speed
+        axs[1].plot(fan_history[:, cluster_id], linewidth=2)
+        axs[1].set_ylabel(f"Fan Speed")
+        axs[1].set_ylim(0, 1.0)
+        axs[1].grid(alpha=0.3)
+
+        # Workload
+        axs[2].plot(workload_history[:, cluster_id], linewidth=2)
+        axs[2].set_ylabel(f"Workload")
+        axs[2].set_xlabel("Time Step")
+        axs[2].grid(alpha=0.3)
+
+        plt.tight_layout(rect=[0, 0, 1, 0.96])
+        plt.show()
+
+    plt.figure(figsize=(10, 4))
+    plt.plot(reward_history, linewidth=2)
+    plt.xlabel("Time Step")
+    plt.ylabel("Reward")
+    plt.title(f"Reward (Episode {n_episodes})")
+    plt.grid(alpha=0.3)
+    plt.show()
+
+
+if __name__ == "__main__":
+    main()
+
+
+

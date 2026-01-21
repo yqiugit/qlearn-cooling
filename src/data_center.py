@@ -63,11 +63,11 @@ class DataCentreEnv(gym.Env):
         super().reset(seed=seed)
 
         self.workload_arr = np.array(
-                                        [tf.generate_workload_one_cluster() for _ in range(self.num_clusters)]
+                                        [tf.generate_workload_one_cluster(num_gpu=100) for _ in range(self.num_clusters)]
                                     )
 
         #initialize cluster temp (to start somewhere in desriable range) and fan speed
-        self._agent_temp = np.random.uniform(18, 30, size=self.num_clusters)
+        self._agent_temp = np.random.uniform(22, 26, size=self.num_clusters)
         self._fan_speed = np.zeros(self.num_clusters)
         self._current_step = 0
 
@@ -105,13 +105,13 @@ class DataCentreEnv(gym.Env):
             next_temp = tf.update_temperature(
                 self._agent_temp[i],
                 self._fan_speed[i],
-                mass_flow_max = 0.6,
+                mass_flow_max = 12,
                 T_supply = 18,
                 Q_workload = power,
                 dt = 5,
                 rho = 1.2,
                 c_p = 1005,
-                V = 1000
+                V = 100
             )
 
             #update temp
@@ -146,7 +146,9 @@ class DataCentreEnv(gym.Env):
         return observation, reward, terminated, truncated, {}
     
     def render(self, total_reward_sum):
-
+        """Rendering a heatmap of the different clusters alaongside the percent of airflows 
+        sent to each one respectfully"""
+        
         clusters_per_row = 2
         cs = self.cluster_size
         n_clusters = self.num_clusters
