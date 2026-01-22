@@ -17,11 +17,13 @@ class DataCentreEnv(gym.Env):
         self._current_step = 0
         self._MAX_steps = 1500
         self.num_gpus = 100
+        self.dt = 5
 
         #generate workload
         self.num_clusters = num_clusters
         self.workload_arr = np.array(
-                                        [tf.generate_workload_one_cluster(num_gpu=self.num_gpus) \
+                                        [tf.generate_workload_one_cluster(total_time=self._MAX_steps * self.dt,
+                                                                          num_gpu=self.num_gpus, dt = self.dt) \
                                           for _ in range(self.num_clusters)]
                                     )
 
@@ -65,7 +67,8 @@ class DataCentreEnv(gym.Env):
         super().reset(seed=seed)
 
         self.workload_arr = np.array(
-                                        [tf.generate_workload_one_cluster(num_gpu=self.num_gpus) \
+                                        [tf.generate_workload_one_cluster(total_time=self._MAX_steps * self.dt,
+                                                                          num_gpu=self.num_gpus, dt = self.dt) \
                                           for _ in range(self.num_clusters)]
                                     )
 
@@ -111,7 +114,7 @@ class DataCentreEnv(gym.Env):
                 mass_flow_max = 15,
                 T_supply = 18,
                 Q_workload = power,
-                dt = 5,
+                dt = self.dt,
                 rho = 1.2,
                 c_p = 1005,
                 V = 100

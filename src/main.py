@@ -84,7 +84,7 @@ def main():
                 fan_history.append(env._fan_speed.copy())
                 reward_history.append(reward)
                 step_workload = np.array([
-                                env.workload_arr[i][env._current_step]
+                                env.workload_arr[i][env._current_step - 1]
                                 for i in range(num_clusters)
                             ])
                 workload_history.append(step_workload)
