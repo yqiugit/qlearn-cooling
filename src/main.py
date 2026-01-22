@@ -92,6 +92,7 @@ def main():
     fan_history = np.array(fan_history)
     workload_history = np.array(workload_history)
     
+    # charting the results from the final episode
     chart_reuslts(num_clusters, env, n_episodes, reward_history, state_history, fan_history, workload_history)
 
 def chart_reuslts(num_clusters, env, n_episodes, reward_history, state_history, fan_history, workload_history):
