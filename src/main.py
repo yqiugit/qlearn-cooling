@@ -14,7 +14,7 @@ def main():
     #hyper parameters
     learning_rate = 0.1
     discount_factor = 0.95
-    n_episodes = 500
+    n_episodes = 250
     start_epsilon = 1.0
     epsilon_decay = 0.99
     final_epsilon = 0.01
