@@ -36,8 +36,8 @@ class DataCentreEnv(gym.Env):
         self.action_space = gym.spaces.Discrete(3)
         self._action_to_change = {
             0: 0,
-            1: +0.1,
-            2: -0.1,
+            1: +0.15,
+            2: -0.15,
         }
 
         self.cluster_size = 20
