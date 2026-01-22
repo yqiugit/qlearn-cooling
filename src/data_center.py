@@ -110,7 +110,7 @@ class DataCentreEnv(gym.Env):
             next_temp = tf.update_temperature(
                 self._agent_temp[i],
                 self._fan_speed[i],
-                mass_flow_max = 30,
+                mass_flow_max = 15,
                 T_supply = 18,
                 Q_workload = power,
                 dt = 5,
