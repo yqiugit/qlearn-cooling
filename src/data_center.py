@@ -16,12 +16,13 @@ class DataCentreEnv(gym.Env):
         #sim params
         self._current_step = 0
         self._MAX_steps = 1500
-        self.num_gpus = 20
+        self.num_gpus = 100
 
         #generate workload
         self.num_clusters = num_clusters
         self.workload_arr = np.array(
-                                        [tf.generate_workload_one_cluster(num_gpu=self.num_gpus) for _ in range(self.num_clusters)]
+                                        [tf.generate_workload_one_cluster(num_gpu=self.num_gpus) \
+                                          for _ in range(self.num_clusters)]
                                     )
 
         #temperature for observation space
