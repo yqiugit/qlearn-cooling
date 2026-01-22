@@ -139,11 +139,11 @@ class DataCentreEnv(gym.Env):
 
         #reward and fan speed of cluster i
         for i in range(self.num_clusters):
-            self._total_reward[i]= rf.temperature_reward(self._agent_temp[i])
+            self._total_reward[i]= rf.temperature_reward(self._agent_temp[i], T_min = 18, T_max = 30)
             self._total_fan_speed[i] = self._fan_speed[i]
 
         #computer reward of state-action pair
-        reward = rf.return_total_reward(self._total_fan_speed, self._total_reward)
+        reward = rf.return_total_reward(self._total_fan_speed, self._total_reward, weight_temp=0.85)
 
         #increment step
         self._current_step += 1
