@@ -1,0 +1,271 @@
+import gymnasium as gym
+import numpy as np
+import dynamics.cooling_dynamics as tf
+import reward.reward_function as rf
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+import matplotlib.gridspec as gridspec
+import math
+
+# https://gymnasium.farama.org/introduction/create_custom_env/
+
+class DataCentreEnv(gym.Env):
+    def __init__(self, num_clusters = 1):
+        """Intialize enviornment variables, action/observation spaces, and workload"""
+        
+        #sim params
+        self._current_step = 0
+        self._MAX_steps = 1500
+        self.num_gpus = 100
+
+        #generate workload
+        self.num_clusters = num_clusters
+        self.workload_arr = np.array(
+                                        [tf.generate_workload_one_cluster(num_gpu=self.num_gpus) \
+                                          for _ in range(self.num_clusters)]
+                                    )
+
+        #temperature for observation space
+        self.observation_space = gym.spaces.Box(
+            low=0.0,
+            high=60.0,
+            shape=(self.num_clusters * 2,),
+            dtype=np.float32
+        )
+
+        #fan speed for action space
+        self.action_space = gym.spaces.Discrete(3)
+        self._action_to_change = {
+            0: 0,
+            1: +0.15,
+            2: -0.15,
+        }
+
+        self.cluster_size = 20
+        self.grid_shape = (self.cluster_size,
+                        self.cluster_size * self.num_clusters)
+
+        self._grid = None
+        self._fig = None
+        self._ax = None
+        self._im = None
+        self._fan_bar = None
+        self.target_temp = 24
+
+    def _get_obs(self):
+        #TODO ADD NOISE
+
+        #returns current temperature observation
+        return np.concatenate([self._agent_temp, self._fan_speed]).astype(np.float32)
+
+
+    def reset(self, seed=None, options=None):
+        """reset env to initial state"""
+
+        super().reset(seed=seed)
+
+        self.workload_arr = np.array(
+                                        [tf.generate_workload_one_cluster(num_gpu=self.num_gpus) \
+                                          for _ in range(self.num_clusters)]
+                                    )
+
+        #initialize cluster temp (to start somewhere in desriable range) and fan speed
+        self._agent_temp = np.random.uniform(22, 26, size=self.num_clusters)
+        self._fan_speed = np.zeros(self.num_clusters)
+        self._current_step = 0
+
+        #reset rewards and fan_speed 
+        self._total_reward = np.zeros(self.num_clusters)
+        self._total_fan_speed = np.zeros(self.num_clusters)
+
+        self._grid = np.zeros(self.grid_shape)
+        for i in range(self.num_clusters):
+            x0 = i * self.cluster_size
+            x1 = (i+1) * self.cluster_size
+            self._grid[:, x0:x1] = self._agent_temp[i]
+        return self._get_obs(), {}
+
+
+    def step(self, action):
+        """take a step in env by applying desired action"""
+
+        #update temp based on dynamics
+        #changed dt 500 -> 5 and V=100 -> 1000 to get resonable results
+        for i in range(self.num_clusters):
+            #get action and apply to fan speed 
+            fan_delta = self._action_to_change[action[i]]
+            # clip at 2 since we want airspeed to keep relationships of airpseeds when we go above 1
+            # in the normalization below
+            self._fan_speed[i] = np.clip(self._fan_speed[i] + fan_delta , 0.0, 2.0)
+
+            # normalizing fan speed if total sum is greater than 1
+            total_airflow = np.sum(self._fan_speed)
+            if total_airflow > 1.0:
+                self._fan_speed = self._fan_speed / total_airflow
+
+            #sample power based on workload
+            power = self.workload_arr[i][self._current_step]
+            next_temp = tf.update_temperature(
+                self._agent_temp[i],
+                self._fan_speed[i],
+                mass_flow_max = 15,
+                T_supply = 18,
+                Q_workload = power,
+                dt = 5,
+                rho = 1.2,
+                c_p = 1005,
+                V = 100
+            )
+
+            #update temp
+            self._agent_temp[i] = next_temp
+
+            # update rendering grid for each cluster
+            x0 = i * self.cluster_size
+            x1 = (i + 1) * self.cluster_size
+            self._grid[:, x0:x1] = self._agent_temp[i]
+
+        #replace with terminal condition
+        #terminated = self._agent_temp > 55.0
+        terminated = False 
+
+        #step end condition
+        truncated = self._current_step >= self._MAX_steps - 1
+
+        #reward and fan speed of cluster i
+        for i in range(self.num_clusters):
+            self._total_reward[i]= rf.temperature_reward(self._agent_temp[i], T_min = 18, T_max = 30)
+            self._total_fan_speed[i] = self._fan_speed[i]
+
+        #computer reward of state-action pair
+        reward = rf.return_total_reward(self._total_fan_speed, self._total_reward, weight_temp=0.85)
+
+        #increment step
+        self._current_step += 1
+
+        return self._get_obs(), reward, terminated, truncated, {}
+    
+    def render(self, total_reward_sum):
+        """Rendering a heatmap of the different clusters alaongside the percent of airflows 
+        sent to each one respectfully"""
+        
+        clusters_per_row = 2
+        cs = self.cluster_size
+        n_clusters = self.num_clusters
+
+        n_rows = math.ceil(n_clusters / clusters_per_row)
+
+        mosaic_h = n_rows * cs
+        mosaic_w = clusters_per_row * cs
+
+        mosaic = np.zeros((mosaic_h, mosaic_w))
+
+        for i in range(n_clusters):
+            r = i // clusters_per_row
+            c = i % clusters_per_row
+
+            src = self._grid[:, i*cs:(i+1)*cs]
+            mosaic[r*cs:(r+1)*cs, c*cs:(c+1)*cs] = src
+
+        if not hasattr(self, "_fig") or self._fig is None:
+            self._fig = plt.figure(figsize=(12, 6 + 2*n_rows))
+
+            gs = gridspec.GridSpec(
+                1, 2,
+                figure=self._fig,
+                width_ratios=[4, 1]
+            )
+
+            self._ax_heat = self._fig.add_subplot(gs[0])
+            self._im = self._ax_heat.imshow(
+                mosaic,
+                cmap="inferno",
+                vmin=0,
+                vmax=60,
+                origin="upper",
+                interpolation="none" 
+            )
+            self._im.set_rasterized(True)
+
+            self._ax_heat.set_xlim(0, mosaic_w)
+            self._ax_heat.set_ylim(mosaic_h, 0)
+            self._ax_heat.set_aspect("equal")
+            self._ax_heat.margins(0)
+            self._ax_heat.set_xticks([])
+            self._ax_heat.set_yticks([])
+
+            for spine in self._ax_heat.spines.values():
+                spine.set_visible(False)
+
+            self._boundaries = []
+            for i in range(n_clusters):
+                r = i // clusters_per_row
+                c = i % clusters_per_row
+
+                rect = Rectangle(
+                    (c * cs - 0.5, r * cs - 0.5),
+                    cs,
+                    cs,
+                    fill=False,
+                    edgecolor="white",
+                    linewidth=1
+                )
+                self._ax_heat.add_patch(rect)
+                self._boundaries.append(rect)
+
+            self._cbar = self._fig.colorbar(self._im, ax=self._ax_heat)
+            self._cbar.set_label("Temperature (°C)")
+
+            self._ax_fan = self._fig.add_subplot(gs[1])
+            y = np.arange(n_clusters)
+            self._fan_bars = self._ax_fan.barh(y, self._fan_speed)
+
+            self._ax_fan.set_xlim(0, 1)
+            self._ax_fan.set_yticks(y)
+            self._ax_fan.set_yticklabels([f"Cluster {i}" for i in y])
+            self._ax_fan.set_xlabel("Percent of Airflow")
+
+            self._ax_fan.xaxis.grid(True, linestyle='--', color='gray', alpha=0.5)
+
+            for spine in self._ax_fan.spines.values():
+                spine.set_visible(True)
+
+            self._cluster_texts = []
+
+        self._im.set_data(mosaic)
+        
+        for i, bar in enumerate(self._fan_bars):
+            bar.set_width(self._fan_speed[i])
+
+        for t in self._cluster_texts:
+            t.remove()
+        self._cluster_texts.clear()
+
+        for i in range(n_clusters):
+            r = i // clusters_per_row
+            c = i % clusters_per_row
+
+            delta = self._agent_temp[i] - self.target_temp
+            status = "OK" if abs(delta) < 1 else "HOT" if delta > 0 else "COLD"
+
+            x = c * cs + cs / 2
+            y = r * cs + cs / 2
+
+            txt = self._ax_heat.text(
+                x, y,
+                f"Cluster {i}\nT={self._agent_temp[i]:.2f}\nPercent of Airflow={self._fan_speed[i]:.2f}\n{status}",
+                ha="center",
+                va="center",
+                fontsize=10,
+                color="white",
+                bbox=dict(facecolor="black", alpha=0.5, pad=2)
+            )
+            self._cluster_texts.append(txt)
+
+        self._fig.suptitle(
+            f"Step {self._current_step} | Total Reward = {total_reward_sum:.2f}",
+            fontsize=16,
+            fontweight="bold"
+        )
+
+        plt.pause(0.01)
