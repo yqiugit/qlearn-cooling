@@ -5,8 +5,17 @@ import data_center as dc
 import temp_agent as ag
 
 def discretize_obs(obs, fan_speeds):
-    temp_bins = tuple(int(np.clip(T // 0.5, 0, 119)) for T in obs)
-    fan_bins = tuple(int(np.clip(f * 9.9, 0, 9)) for f in fan_speeds)
+    # obs[0:2] are temps, obs[2:4] are fans
+    num_c = len(obs) // 2
+    temps = obs[:num_c]
+    fans = obs[num_c:]
+
+    # Temperature bins (1.0 degree precision)
+    temp_bins = tuple(int(np.clip(T // 1.0, 0, 59)) for T in temps)
+    
+    # Fan bins (10 levels of granularity)
+    fan_bins = tuple(int(np.clip(f * 9.9, 0, 9)) for f in fans)
+    
     return temp_bins + fan_bins 
 
 def main():
