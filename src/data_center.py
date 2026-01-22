@@ -96,7 +96,9 @@ class DataCentreEnv(gym.Env):
         for i in range(self.num_clusters):
             #get action and apply to fan speed 
             fan_delta = self._action_to_change[action[i]]
-            self._fan_speed[i] = np.clip(self._fan_speed[i] + fan_delta , 0.0, 1.0)
+            # clip at 2 since we want airspeed to keep relationships of airpseeds when we go above 1
+            # in the normalization below
+            self._fan_speed[i] = np.clip(self._fan_speed[i] + fan_delta , 0.0, 2.0)
 
             # normalizing fan speed if total sum is greater than 1
             total_airflow = np.sum(self._fan_speed)
