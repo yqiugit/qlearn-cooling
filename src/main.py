@@ -4,17 +4,16 @@ import numpy as np
 import data_center as dc
 import temp_agent as ag
 
-def discretize_obs(obs):
-    # Mapping 0°C - 60°C into 40 bins
-    # Each bin represents 1.5 degrees
-    # T / 1.5 calculates the bin index
-    return tuple(int(np.clip(T // 1.5, 0, 39)) for T in obs)
+def discretize_obs(obs, fan_speeds):
+    temp_bins = tuple(int(np.clip(T // 0.5, 0, 119)) for T in obs)
+    fan_bins = tuple(int(np.clip(f * 9.9, 0, 9)) for f in fan_speeds)
+    return temp_bins + fan_bins 
 
 def main():
     #hyper parameters
     learning_rate = 0.1
     discount_factor = 0.95
-    n_episodes = 500
+    n_episodes = 1500
     start_epsilon = 1.0
     epsilon_decay = 0.99
     final_epsilon = 0.03
@@ -45,8 +44,8 @@ def main():
 
     #training loop
     for episode in tqdm(range(n_episodes)): 
-        obs, info = env.reset()                     #reset enviornment at the start of every episode
-        disc_obs = discretize_obs(obs)                           #convert to hashable type
+        obs, _ = env.reset()                     #reset enviornment at the start of every episode
+        disc_obs = discretize_obs(obs, env._fan_speed)                           #convert to hashable type
 
         done = False                                
         total_reward = 0
@@ -57,8 +56,8 @@ def main():
             action = agent.action_list[action_idx]
 
             # Take step in environment using selected action
-            next_obs, reward, terminated, truncated, info = env.step(action)  
-            disc_next_obs = discretize_obs(next_obs)  
+            next_obs, reward, terminated, truncated, _ = env.step(action)  
+            disc_next_obs = discretize_obs(next_obs, env._fan_speed)  
             # calculating total reward for episode 
             total_reward+=reward 
             if render_viz:
@@ -116,7 +115,22 @@ def chart_reuslts(num_clusters, env, n_episodes, reward_history, state_history, 
             env.target_temp,
             linestyle="--",
             alpha=0.7,
-            label="Target Temp"
+            label="Target Temp (24°C)",
+            color="green"
+        )
+        axs[0].axhline(
+            18,
+            linestyle="--",
+            alpha=0.7,
+            label="Ideal Lower Bound (18°C)", 
+            color="blue"
+        )
+        axs[0].axhline(
+            30,
+            linestyle="--",
+            alpha=0.7,
+            label="Ideal Upper Bound (30°C)",
+            color="red"
         )
 
         axs[0].set_ylabel(f"Temp (°C) ")
@@ -136,7 +150,6 @@ def chart_reuslts(num_clusters, env, n_episodes, reward_history, state_history, 
         axs[2].grid(alpha=0.3)
 
         plt.tight_layout(rect=[0, 0, 1, 0.96])
-        plt.show()
 
     plt.figure(figsize=(10, 4))
     plt.plot(reward_history, linewidth=2)
