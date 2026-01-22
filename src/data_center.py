@@ -29,7 +29,7 @@ class DataCentreEnv(gym.Env):
         self.observation_space = gym.spaces.Box(
             low=0.0,
             high=60.0,
-            shape=(self.num_clusters,),
+            shape=(self.num_clusters * 2,),
             dtype=np.float32
         )
 
@@ -56,7 +56,7 @@ class DataCentreEnv(gym.Env):
         #TODO ADD NOISE
 
         #returns current temperature observation
-        return self._agent_temp.astype(np.float32)
+        return np.concatenate([self._agent_temp, self._fan_speed]).astype(np.float32)
 
 
     def reset(self, seed=None, options=None):
@@ -78,14 +78,12 @@ class DataCentreEnv(gym.Env):
         self._total_reward = np.zeros(self.num_clusters)
         self._total_fan_speed = np.zeros(self.num_clusters)
 
-        observation = self._agent_temp.astype(np.float32) #np.array([self._agent_temp], dtype=np.float32)
-
         self._grid = np.zeros(self.grid_shape)
         for i in range(self.num_clusters):
             x0 = i * self.cluster_size
             x1 = (i+1) * self.cluster_size
             self._grid[:, x0:x1] = self._agent_temp[i]
-        return observation, {}
+        return self._get_obs(), {}
 
 
     def step(self, action):
@@ -127,9 +125,6 @@ class DataCentreEnv(gym.Env):
             x1 = (i + 1) * self.cluster_size
             self._grid[:, x0:x1] = self._agent_temp[i]
 
-        #update observation
-        observation = self._get_obs()
-
         #replace with terminal condition
         #terminated = self._agent_temp > 55.0
         terminated = False 
@@ -148,7 +143,7 @@ class DataCentreEnv(gym.Env):
         #increment step
         self._current_step += 1
 
-        return observation, reward, terminated, truncated, {}
+        return self._get_obs(), reward, terminated, truncated, {}
     
     def render(self, total_reward_sum):
         """Rendering a heatmap of the different clusters alaongside the percent of airflows 
