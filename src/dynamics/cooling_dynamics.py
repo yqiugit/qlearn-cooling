@@ -24,7 +24,7 @@ def update_temperature(T_current, airflow_percent, mass_flow_max, T_supply,Q_wor
 
     return T_next
 
-def generate_workload_one_cluster(total_time=2000, dt=1, num_gpu = 1):
+def generate_workload_one_cluster(rng, total_time=2000, dt=1, num_gpu = 1):
     """Custom GPU workload that returns the power consumption 
         of a cluster across a given time interval"""
     t = 0
@@ -33,9 +33,9 @@ def generate_workload_one_cluster(total_time=2000, dt=1, num_gpu = 1):
     
     while t < total_time:
         # 1. Sinusoidal idle around current level
-        idle_duration = random.randint(30, 80)
-        freq = 0.05 + random.random() * 0.05  # small random variation in frequency
-        amp = 5 + random.random() * 5         # random amplitude variation
+        idle_duration = rng.integers(30, 80)
+        freq = 0.05 + rng.random() * 0.05  # small random variation in frequency
+        amp = 5 + rng.random() * 5         # random amplitude variation
         for i in range(idle_duration):
             if t >= total_time:
                 break
@@ -44,10 +44,10 @@ def generate_workload_one_cluster(total_time=2000, dt=1, num_gpu = 1):
             t += dt
         
         # 2. Pick a new random target level
-        target_level = random.uniform(45, 255)
+        target_level = rng.uniform(45, 255)
         
         # 3. Exponential rise or decay to the new level
-        transition_duration = random.randint(30, 100)
+        transition_duration = rng.integers(30, 100)
         for i in range(transition_duration):
             if t >= total_time:
                 break
@@ -64,7 +64,8 @@ def generate_workload_one_cluster(total_time=2000, dt=1, num_gpu = 1):
 
 def plot_gpu_workload():
     # Generate and plot
-    signal = generate_workload_one_cluster(total_time=3000)
+    rng = np.random.default_rng(42)
+    signal = generate_workload_one_cluster(rng, total_time=3000)
     time = np.arange(len(signal))
 
     fig = go.Figure()
