@@ -89,8 +89,6 @@ class DataCentreEnv(gym.Env):
     def step(self, action):
         """take a step in env by applying desired action"""
 
-        #update temp based on dynamics
-        #changed dt 500 -> 5 and V=100 -> 1000 to get resonable results
         for i in range(self.num_clusters):
             #get action and apply to fan speed 
             fan_delta = self._action_to_change[action[i]]
@@ -98,10 +96,14 @@ class DataCentreEnv(gym.Env):
             # in the normalization below
             self._fan_speed[i] = np.clip(self._fan_speed[i] + fan_delta , 0.0, 2.0)
 
-            # normalizing fan speed if total sum is greater than 1
-            total_airflow = np.sum(self._fan_speed)
-            if total_airflow > 1.0:
-                self._fan_speed = self._fan_speed / total_airflow
+        # normalizing fan speed if total sum is greater than 1
+        total_airflow = np.sum(self._fan_speed)
+        if total_airflow > 1.0:
+            self._fan_speed = self._fan_speed / total_airflow
+
+        #update temp based on dynamics
+        #changed dt 500 -> 5 and V=100 -> 1000 to get resonable results
+        for i in range(self.num_clusters):
 
             #sample power based on workload
             power = self.workload_arr[i][self._current_step]
@@ -126,8 +128,7 @@ class DataCentreEnv(gym.Env):
             self._grid[:, x0:x1] = self._agent_temp[i]
 
         #replace with terminal condition
-        #terminated = self._agent_temp > 55.0
-        terminated = False 
+        terminated = np.any(self._agent_temp > 45.0)
 
         #step end condition
         truncated = self._current_step >= self._MAX_steps - 1
@@ -139,7 +140,9 @@ class DataCentreEnv(gym.Env):
 
         #computer reward of state-action pair
         reward = rf.return_total_reward(self._total_fan_speed, self._total_reward, weight_temp=0.85)
-
+        if terminated:
+            reward = -5
+            
         #increment step
         self._current_step += 1
 
