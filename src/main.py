@@ -4,33 +4,36 @@ import numpy as np
 import data_center as dc
 import temp_agent as ag
 
-def discretize_obs(obs, fan_speeds):
-    # obs[0:2] are temps, obs[2:4] are fans
+def discretize_obs(obs):
     num_c = len(obs) // 2
     temps = obs[:num_c]
     fans = obs[num_c:]
 
-    # Temperature bins (1.0 degree precision)
-    temp_bins = tuple(int(np.clip(T // 1.0, 0, 59)) for T in temps)
+    # Temperature Bins
+    temp_bins = tuple(int(np.clip(T * 10, 0, 199)) for T in temps) 
     
-    # Fan bins (10 levels of granularity)
-    fan_bins = tuple(int(np.clip(f * 9.9, 0, 9)) for f in fans)
+    # Fan speed bins
+    fan_bins = tuple(int(np.clip(f * 19.9, 0, 19)) for f in fans)
     
-    return temp_bins + fan_bins 
+    return temp_bins + fan_bins
 
 def main():
     #hyper parameters
-    learning_rate = 0.1
+    learning_rate = 0.01
     discount_factor = 0.95
-    n_episodes = 1500
+    n_episodes = 5000
     start_epsilon = 1.0
-    epsilon_decay = 0.99
-    final_epsilon = 0.03
+    epsilon_decay = 0.9995
+    final_epsilon = 0.02
     render_viz = False
-    num_clusters = 2
+    num_clusters = 1
+    num_gpus = 50
+    dt = 30
+    SEED = 42
 
     #instantiate data center eviornment
-    env = dc.DataCentreEnv(num_clusters= num_clusters) 
+    env = dc.DataCentreEnv(num_clusters = num_clusters, num_gpus = num_gpus, dt = dt, seed = SEED) 
+    env.action_space.seed(SEED)
 
     #instantiate learning agent
     agent = ag.TempAgent(
@@ -50,11 +53,12 @@ def main():
     workload_history = []
 
     print(f"Training Starting for {num_clusters} clusters!")
+    obs, _ = env.reset(seed=SEED)
 
     #training loop
     for episode in tqdm(range(n_episodes)): 
         obs, _ = env.reset()                     #reset enviornment at the start of every episode
-        disc_obs = discretize_obs(obs, env._fan_speed)                           #convert to hashable type
+        disc_obs = discretize_obs(obs)                           #convert to hashable type
 
         done = False                                
         total_reward = 0
@@ -66,7 +70,7 @@ def main():
 
             # Take step in environment using selected action
             next_obs, reward, terminated, truncated, _ = env.step(action)  
-            disc_next_obs = discretize_obs(next_obs, env._fan_speed)  
+            disc_next_obs = discretize_obs(next_obs)  
             # calculating total reward for episode 
             total_reward+=reward 
             if render_viz:

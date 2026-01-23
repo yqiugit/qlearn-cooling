@@ -10,22 +10,26 @@ import math
 # https://gymnasium.farama.org/introduction/create_custom_env/
 
 class DataCentreEnv(gym.Env):
-    def __init__(self, num_clusters = 1):
+    def __init__(self, num_clusters = 1, num_gpus = 100, dt = 5, seed = None):
         """Intialize enviornment variables, action/observation spaces, and workload"""
         
         #sim params
         self._current_step = 0
         self._MAX_steps = 1500
-        self.num_gpus = 100
-        self.dt = 5
+        self.num_gpus = num_gpus
+        self.dt = dt
+        self.base_seed = seed if seed is not None else 0
 
         #generate workload
         self.num_clusters = num_clusters
-        self.workload_arr = np.array(
-                                        [tf.generate_workload_one_cluster(total_time=self._MAX_steps * self.dt,
-                                                                          num_gpu=self.num_gpus, dt = self.dt) \
-                                          for _ in range(self.num_clusters)]
-                                    )
+        self.workload_arr = []
+        for i in range(self.num_clusters):
+            rng = np.random.default_rng(self.base_seed + i)
+            self.workload_arr.append(
+                tf.generate_workload_one_cluster(rng, total_time=self._MAX_steps * self.dt, num_gpu=self.num_gpus, dt = self.dt)
+            )
+
+        self.workload_arr = np.array(self.workload_arr)
 
         #temperature for observation space
         self.observation_space = gym.spaces.Box(
@@ -66,15 +70,10 @@ class DataCentreEnv(gym.Env):
 
         super().reset(seed=seed)
 
-        self.workload_arr = np.array(
-                                        [tf.generate_workload_one_cluster(total_time=self._MAX_steps * self.dt,
-                                                                          num_gpu=self.num_gpus, dt = self.dt) \
-                                          for _ in range(self.num_clusters)]
-                                    )
-
         #initialize cluster temp (to start somewhere in desriable range) and fan speed
-        self._agent_temp = np.random.uniform(22, 26, size=self.num_clusters)
-        self._fan_speed = np.zeros(self.num_clusters)
+        self._agent_temp = np.array([24 for _ in range(self.num_clusters)]) #np.random.uniform(23, 25, size=self.num_clusters)
+        self._air_temp = self._agent_temp.copy()
+        self._fan_speed = np.full(self.num_clusters, 0.5 / self.num_clusters)
         self._current_step = 0
 
         #reset rewards and fan_speed 
@@ -92,56 +91,60 @@ class DataCentreEnv(gym.Env):
     def step(self, action):
         """take a step in env by applying desired action"""
 
-        #update temp based on dynamics
-        #changed dt 500 -> 5 and V=100 -> 1000 to get resonable results
         for i in range(self.num_clusters):
             #get action and apply to fan speed 
             fan_delta = self._action_to_change[action[i]]
+
             # clip at 2 since we want airspeed to keep relationships of airpseeds when we go above 1
             # in the normalization below
-            self._fan_speed[i] = np.clip(self._fan_speed[i] + fan_delta , 0.0, 2.0)
+            self._fan_speed[i] = np.clip(self._fan_speed[i] + fan_delta , 0.0, 1.0)
 
-            # normalizing fan speed if total sum is greater than 1
-            total_airflow = np.sum(self._fan_speed)
-            if total_airflow > 1.0:
-                self._fan_speed = self._fan_speed / total_airflow
+        # normalizing fan speed if total sum is greater than 1
+        # total_airflow = np.sum(self._fan_speed)
+        # if total_airflow > 1.0:
+        #     self._fan_speed = self._fan_speed / total_airflow
+
+        #update temp based on dynamics
+        #changed dt 500 -> 5 and V=100 -> 1000 to get resonable results
+        for i in range(self.num_clusters):
 
             #sample power based on workload
             power = self.workload_arr[i][self._current_step]
-            next_temp = tf.update_temperature(
-                self._agent_temp[i],
-                self._fan_speed[i],
-                mass_flow_max = 15,
-                T_supply = 18,
-                Q_workload = power,
+
+            # Updated temperature dynamics
+            next_air_temp, next_server_temp = tf.update_temperature_rc(
+                T_air = self._air_temp[i],
+                T_it = self._agent_temp[i],
+                airflow_percent = self._fan_speed[i],
+                Q_workload= power,
                 dt = self.dt,
-                rho = 1.2,
-                c_p = 1005,
-                V = 100
+                num_gpu=self.num_gpus
             )
 
-            #update temp
-            self._agent_temp[i] = next_temp
+            # update temp
+            self._air_temp[i] = next_air_temp
+            self._agent_temp[i] = next_server_temp
 
             # update rendering grid for each cluster
             x0 = i * self.cluster_size
             x1 = (i + 1) * self.cluster_size
             self._grid[:, x0:x1] = self._agent_temp[i]
 
-        #replace with terminal condition
-        #terminated = self._agent_temp > 55.0
-        terminated = False 
-
-        #step end condition
-        truncated = self._current_step >= self._MAX_steps - 1
 
         #reward and fan speed of cluster i
         for i in range(self.num_clusters):
-            self._total_reward[i]= rf.temperature_reward(self._agent_temp[i], T_min = 18, T_max = 30)
+            self._total_reward[i]= rf.temperature_reward(self._agent_temp[i], T_min = 18, T_max = 29)
             self._total_fan_speed[i] = self._fan_speed[i]
 
         #computer reward of state-action pair
         reward = rf.return_total_reward(self._total_fan_speed, self._total_reward, weight_temp=0.85)
+
+        # step end condition
+        terminated = np.any(self._agent_temp > 45.0) 
+        truncated = self._current_step >= self._MAX_steps - 1
+
+        if terminated:
+            reward = -10.0
 
         #increment step
         self._current_step += 1
