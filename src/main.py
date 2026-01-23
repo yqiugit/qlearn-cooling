@@ -22,15 +22,19 @@ def main():
     #hyper parameters
     learning_rate = 0.1
     discount_factor = 0.95
-    n_episodes = 1500
+    n_episodes = 2500
     start_epsilon = 1.0
-    epsilon_decay = 0.99
-    final_epsilon = 0.03
+    epsilon_decay = 0.999
+    final_epsilon = 0.02
     render_viz = False
     num_clusters = 2
+    num_gpus = 50
+    dt = 30
+    SEED = 42
 
     #instantiate data center eviornment
-    env = dc.DataCentreEnv(num_clusters= num_clusters) 
+    env = dc.DataCentreEnv(num_clusters = num_clusters, num_gpus = num_gpus, dt = dt, seed = SEED) 
+    env.action_space.seed(SEED)
 
     #instantiate learning agent
     agent = ag.TempAgent(
@@ -50,6 +54,7 @@ def main():
     workload_history = []
 
     print(f"Training Starting for {num_clusters} clusters!")
+    obs, _ = env.reset(seed=SEED)
 
     #training loop
     for episode in tqdm(range(n_episodes)): 
@@ -84,7 +89,7 @@ def main():
                 fan_history.append(env._fan_speed.copy())
                 reward_history.append(reward)
                 step_workload = np.array([
-                                env.workload_arr[i][env._current_step]
+                                env.workload_arr[i][env._current_step - 1]
                                 for i in range(num_clusters)
                             ])
                 workload_history.append(step_workload)
