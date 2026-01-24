@@ -11,6 +11,7 @@ import math
 
 class DataCentreEnv(gym.Env):
     def __init__(self, num_clusters = 1, num_gpus = 100, dt = 5, seed = None):
+    def __init__(self, num_clusters = 1, num_gpus = 100, dt = 5, seed = None):
         """Intialize enviornment variables, action/observation spaces, and workload"""
         
         #sim params
@@ -19,9 +20,20 @@ class DataCentreEnv(gym.Env):
         self.num_gpus = num_gpus
         self.dt = dt
         self.base_seed = seed if seed is not None else 0
+        self.num_gpus = num_gpus
+        self.dt = dt
+        self.base_seed = seed if seed is not None else 0
 
         #generate workload
         self.num_clusters = num_clusters
+        self.workload_arr = []
+        for i in range(self.num_clusters):
+            rng = np.random.default_rng(self.base_seed + i)
+            self.workload_arr.append(
+                tf.generate_workload_one_cluster(rng, total_time=self._MAX_steps * self.dt, num_gpu=self.num_gpus, dt = self.dt)
+            )
+
+        self.workload_arr = np.array(self.workload_arr)
         self.workload_arr = []
         for i in range(self.num_clusters):
             rng = np.random.default_rng(self.base_seed + i)
@@ -100,9 +112,9 @@ class DataCentreEnv(gym.Env):
             self._fan_speed[i] = np.clip(self._fan_speed[i] + fan_delta , 0.0, 1.0)
 
         # normalizing fan speed if total sum is greater than 1
-        # total_airflow = np.sum(self._fan_speed)
-        # if total_airflow > 1.0:
-        #     self._fan_speed = self._fan_speed / total_airflow
+        total_airflow = np.sum(self._fan_speed)
+        if total_airflow > 1.0:
+            self._fan_speed = self._fan_speed / total_airflow
 
         #update temp based on dynamics
         #changed dt 500 -> 5 and V=100 -> 1000 to get resonable results

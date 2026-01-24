@@ -90,7 +90,7 @@ def generate_workload_one_cluster(rng, total_time=2000, dt=1, num_gpu = 1):
             t += dt
         
         # 2. Pick a new random target level
-        target_level = rng.uniform(45, 120)
+        target_level = rng.uniform(45, 255)
         
         # 3. Exponential rise or decay to the new level
         transition_duration = rng.integers(30, 100)

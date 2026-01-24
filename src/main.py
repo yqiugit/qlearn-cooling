@@ -21,12 +21,12 @@ def main():
     #hyper parameters
     learning_rate = 0.01
     discount_factor = 0.95
-    n_episodes = 5000
+    n_episodes = 2500
     start_epsilon = 1.0
-    epsilon_decay = 0.9995
+    epsilon_decay = 0.999
     final_epsilon = 0.02
     render_viz = False
-    num_clusters = 1
+    num_clusters = 2
     num_gpus = 50
     dt = 30
     SEED = 42
