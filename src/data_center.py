@@ -62,7 +62,7 @@ class DataCentreEnv(gym.Env):
         #TODO ADD NOISE
 
         #returns current temperature observation
-        return np.concatenate([self._agent_temp, self._fan_speed]).astype(np.float32)
+        return np.concatenate([self._agent_temp]).astype(np.float32)
 
 
     def reset(self, seed=None, options=None):

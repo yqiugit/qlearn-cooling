@@ -4,25 +4,20 @@ import numpy as np
 import data_center as dc
 import temp_agent as ag
 
-def discretize_obs(obs, fan_speeds):
-    # obs[0:2] are temps, obs[2:4] are fans
-    num_c = len(obs) // 2
+def discretize_obs(obs):
+    num_c = len(obs)
     temps = obs[:num_c]
-    fans = obs[num_c:]
 
     # Temperature bins (1.0 degree precision)
     temp_bins = tuple(int(np.clip(T // 1.0, 0, 59)) for T in temps)
     
-    # Fan bins (10 levels of granularity)
-    fan_bins = tuple(int(np.clip(f * 9.9, 0, 9)) for f in fans)
-    
-    return temp_bins + fan_bins 
+    return temp_bins 
 
 def main():
     #hyper parameters
     learning_rate = 0.1
     discount_factor = 0.95
-    n_episodes = 2500
+    n_episodes = 5000
     start_epsilon = 1.0
     epsilon_decay = 0.999
     final_epsilon = 0.02
@@ -59,7 +54,7 @@ def main():
     #training loop
     for episode in tqdm(range(n_episodes)): 
         obs, _ = env.reset()                     #reset enviornment at the start of every episode
-        disc_obs = discretize_obs(obs, env._fan_speed)                           #convert to hashable type
+        disc_obs = discretize_obs(obs)                           #convert to hashable type
 
         done = False                                
         total_reward = 0
@@ -71,7 +66,7 @@ def main():
 
             # Take step in environment using selected action
             next_obs, reward, terminated, truncated, _ = env.step(action)  
-            disc_next_obs = discretize_obs(next_obs, env._fan_speed)  
+            disc_next_obs = discretize_obs(next_obs)  
             # calculating total reward for episode 
             total_reward+=reward 
             if render_viz:
