@@ -47,6 +47,7 @@ def main():
     for episode in tqdm(range(n_episodes)): 
         obs, _ = env.reset()                     #reset enviornment at the start of every episode
         disc_obs = discretize_obs(obs)                           #convert to hashable type
+        disc_obs = discretize_obs(obs)                           #convert to hashable type
 
         done = False                                
         total_reward = 0
