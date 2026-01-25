@@ -134,10 +134,8 @@ def main():
 
 def chart_reuslts(num_clusters, env, reward_history, state_history, fan_history, workload_history):
 
-    # plot temp, action, reward and workload
-    T = state_history.shape[0]
-
     for cluster_id in range(num_clusters):
+        # going through each cluster and plotting temp, action, and workload
         fig, axs = plt.subplots(
             3, 1,
             figsize=(10, 8),
@@ -188,6 +186,7 @@ def chart_reuslts(num_clusters, env, reward_history, state_history, fan_history,
 
         plt.tight_layout(rect=[0, 0, 1, 0.96])
 
+    # Plotting the overall reward
     plt.figure(figsize=(10, 4))
     plt.plot(reward_history, linewidth=2)
     plt.xlabel("Time Step")
