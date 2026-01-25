@@ -42,7 +42,7 @@ class TempAgent:
             return action_idx
         else:
             #exploit take optimal action
-            return np.argmax(self.q[state])         
+            return np.argmax(self.q[state])      
             
     def update(
         self,

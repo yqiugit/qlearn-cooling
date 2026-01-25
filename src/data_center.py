@@ -19,6 +19,9 @@ class DataCentreEnv(gym.Env):
         self.num_gpus = num_gpus
         self.dt = dt
         self.base_seed = seed if seed is not None else 0
+        self.num_gpus = num_gpus
+        self.dt = dt
+        self.base_seed = seed if seed is not None else 0
 
         #generate workload
         self.num_clusters = num_clusters
@@ -35,7 +38,7 @@ class DataCentreEnv(gym.Env):
         self.observation_space = gym.spaces.Box(
             low=0.0,
             high=60.0,
-            shape=(self.num_clusters * 2,),
+            shape=(self.num_clusters,),
             dtype=np.float32
         )
 
@@ -72,7 +75,8 @@ class DataCentreEnv(gym.Env):
 
         #initialize cluster temp (to start somewhere in desriable range) and fan speed
         self._agent_temp = np.random.uniform(22, 26, size=self.num_clusters)
-        self._fan_speed = np.zeros(self.num_clusters)
+        self._air_temp = self._agent_temp.copy()
+        self._fan_speed = np.full(self.num_clusters, 0.5 / self.num_clusters)
         self._current_step = 0
 
         #reset rewards and fan_speed 
@@ -93,7 +97,8 @@ class DataCentreEnv(gym.Env):
         for i in range(self.num_clusters):
             #get action and apply to fan speed 
             fan_delta = self._action_to_change[action[i]]
-            # clip at 2 since we want airspeed to keep relationships of airpseeds when we go above 1
+
+            # clip at 2 since we want keep relationships of airpseeds when we go above 1
             # in the normalization below
             self._fan_speed[i] = np.clip(self._fan_speed[i] + fan_delta , 0.0, 2.0)
 
@@ -102,48 +107,45 @@ class DataCentreEnv(gym.Env):
         if total_airflow > 1.0:
             self._fan_speed = self._fan_speed / total_airflow
 
-        #update temp based on dynamics
-        #changed dt 500 -> 5 and V=100 -> 1000 to get resonable results
         for i in range(self.num_clusters):
 
             #sample power based on workload
             power = self.workload_arr[i][self._current_step]
-            next_temp = tf.update_temperature(
-                self._agent_temp[i],
-                self._fan_speed[i],
-                mass_flow_max = 15,
-                T_supply = 18,
-                Q_workload = power,
-                dt = 5,
-                rho = 1.2,
-                c_p = 1005,
-                V = 100
+
+            # Updated temperature dynamics
+            next_air_temp, next_server_temp = tf.update_temperature_rc(
+                T_air = self._air_temp[i],
+                T_it = self._agent_temp[i],
+                airflow_percent = self._fan_speed[i],
+                Q_workload= power,
+                dt = self.dt,
+                num_gpu=self.num_gpus
             )
 
-            #update temp
-            self._agent_temp[i] = next_temp
+            # update temp
+            self._air_temp[i] = next_air_temp
+            self._agent_temp[i] = next_server_temp
 
             # update rendering grid for each cluster
             x0 = i * self.cluster_size
             x1 = (i + 1) * self.cluster_size
             self._grid[:, x0:x1] = self._agent_temp[i]
 
-        #replace with terminal condition
-        terminated = np.any(self._agent_temp > 45.0)
-
-        #step end condition
-        truncated = self._current_step >= self._MAX_steps - 1
 
         #reward and fan speed of cluster i
         for i in range(self.num_clusters):
-            self._total_reward[i]= rf.temperature_reward(self._agent_temp[i], T_min = 18, T_max = 30)
+            self._total_reward[i]= rf.temperature_reward(self._agent_temp[i], T_min = 20, T_max = 29)
             self._total_fan_speed[i] = self._fan_speed[i]
 
-        #computer reward of state-action pair
         reward = rf.return_total_reward(self._total_fan_speed, self._total_reward, weight_temp=0.85)
+
+        # step end condition
+        terminated = np.any(self._agent_temp > 42.0) 
+        truncated = self._current_step >= self._MAX_steps - 1
+
         if terminated:
-            reward = -5
-            
+            reward = -5.0
+
         #increment step
         self._current_step += 1
 
