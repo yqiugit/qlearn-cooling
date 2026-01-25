@@ -4,15 +4,17 @@ import plotly.graph_objects as go
 
 def update_temperature(T_current, airflow_percent, mass_flow_max, T_supply,Q_workload,dt, rho, c_p, V):
 
-    # T_current : current cluster temperature at time t
-    # airflow percent : percent of mass flow rate of cooling air at time t (kg/s)
-    # mass_flow_max : maximum mass flow rate : 6 kg/s
-    # T_supply : supply air temperature (°C) - 18
-    # Q_workload : heat from workload (W)
-    # dt : time step (seconds) - 500
-    # rho : air density (kg/m^3) - 1.2
-    # c_p : air specific heat capacity (J/kg·K) - 1005
-    # V : zone air volume (m^3) - 100 
+    """
+    T_current : current cluster temperature at time t
+    airflow percent : percent of mass flow rate of cooling air at time t (kg/s)
+    mass_flow_max : maximum mass flow rate : 6 kg/s
+    T_supply : supply air temperature (°C) - 18
+    Q_workload : heat from workload (W)
+    dt : time step (seconds) - 500
+    rho : air density (kg/m^3) - 1.2
+    c_p : air specific heat capacity (J/kg·K) - 1005
+    V : zone air volume (m^3) - 100 
+    """
 
     mass_flow = airflow_percent * mass_flow_max
 
@@ -51,26 +53,25 @@ def update_temperature_rc(T_air, T_it,
     dt = 300 # seconds
     """
 
+    # getting total mass of steel and copper based on gpu count
     mass_steel_total = mass_steel * num_gpu
     mass_copper_total = mass_copper * num_gpu
 
     C_air = rho * c_p * V 
     C_it = mass_steel_total * cp_steel + mass_copper_total * cp_copper 
 
-    # 2. Scale Thermal Resistance (The Fix)
-    # More GPUs = More surface area = Lower Resistance (Parallel paths)
+    # Scale Thermal Resistance
     R_it_effective = R_it / num_gpu
     R_cool_base_effective = R_cool_base / num_gpu
 
-    # 3. Calculate Cooling Resistance using Effective Base
-    # Scales inversely with fan speed
+    # Calculate Cooling Resistance using Effective Base
     R_cool = R_cool_base_effective / max(airflow_percent, 0.05)
 
-    # 4. Heat transfer terms (Using effective resistances)
+    # Heat transfer terms
     Q_it_to_air = (T_it - T_air) / R_it_effective  # Heat from IT to air
     Q_cool = (T_supply - T_air) / R_cool           # Heat removal
 
-    # 5. Temperature updates
+    # Temperature updates
     T_it_next = T_it + (dt / C_it) * (Q_workload - Q_it_to_air)
     T_air_next = T_air + (dt / C_air) * (Q_it_to_air + Q_cool)
 
@@ -84,7 +85,7 @@ def generate_workload_one_cluster(rng, total_time=2000, dt=1, num_gpu = 1):
     current_level = 45
     
     while t < total_time:
-        # 1. Sinusoidal idle around current level
+        # Sinusoidal idle around current level
         idle_duration = rng.integers(30, 80)
         freq = 0.05 + rng.random() * 0.05  # small random variation in frequency
         amp = 5 + rng.random() * 5         # random amplitude variation
@@ -95,10 +96,10 @@ def generate_workload_one_cluster(rng, total_time=2000, dt=1, num_gpu = 1):
             signal.append(value)
             t += dt
         
-        # 2. Pick a new random target level
+        # Pick a new random target level
         target_level = rng.uniform(45, 255)
         
-        # 3. Exponential rise or decay to the new level
+        # Exponential rise or decay to the new level
         transition_duration = rng.integers(30, 100)
         for i in range(transition_duration):
             if t >= total_time:

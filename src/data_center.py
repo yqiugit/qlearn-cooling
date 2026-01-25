@@ -182,6 +182,7 @@ class DataCentreEnv(gym.Env):
                 width_ratios=[4, 1]
             )
 
+            # setting up the temperature bar
             self._ax_heat = self._fig.add_subplot(gs[0])
             self._im = self._ax_heat.imshow(
                 mosaic,
@@ -202,7 +203,8 @@ class DataCentreEnv(gym.Env):
 
             for spine in self._ax_heat.spines.values():
                 spine.set_visible(False)
-
+            
+            # generating the grid for the clusters
             self._boundaries = []
             for i in range(n_clusters):
                 r = i // clusters_per_row
@@ -219,6 +221,7 @@ class DataCentreEnv(gym.Env):
                 self._ax_heat.add_patch(rect)
                 self._boundaries.append(rect)
 
+            # Temperature bar
             self._cbar = self._fig.colorbar(self._im, ax=self._ax_heat)
             self._cbar.set_label("Temperature (°C)")
 
@@ -240,9 +243,11 @@ class DataCentreEnv(gym.Env):
 
         self._im.set_data(mosaic)
         
+        # updating the fan speed bar
         for i, bar in enumerate(self._fan_bars):
             bar.set_width(self._fan_speed[i])
 
+        # removing old cluster text
         for t in self._cluster_texts:
             t.remove()
         self._cluster_texts.clear()
@@ -250,13 +255,15 @@ class DataCentreEnv(gym.Env):
         for i in range(n_clusters):
             r = i // clusters_per_row
             c = i % clusters_per_row
-
+            
+            # Checking if current levels are hot, cold or ok
             delta = self._agent_temp[i] - self.target_temp
             status = "OK" if abs(delta) < 1 else "HOT" if delta > 0 else "COLD"
 
             x = c * cs + cs / 2
             y = r * cs + cs / 2
 
+            # data that is displayed for the cluster
             txt = self._ax_heat.text(
                 x, y,
                 f"Cluster {i}\nT={self._agent_temp[i]:.2f}\nPercent of Airflow={self._fan_speed[i]:.2f}\n{status}",
@@ -266,12 +273,16 @@ class DataCentreEnv(gym.Env):
                 color="white",
                 bbox=dict(facecolor="black", alpha=0.5, pad=2)
             )
+            # updating cluster text
             self._cluster_texts.append(txt)
+        
+        # if we are plotting during training show episode number
         if episode is not None:
             title = f"Episode {episode} | Step {self._current_step} | Total Reward = {total_reward_sum:.2f}"
         else:
             title = f"Step {self._current_step} | Total Reward = {total_reward_sum:.2f}"
 
+        # main title for the animation
         self._fig.suptitle(
             title ,
             fontsize=16,
