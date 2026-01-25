@@ -63,6 +63,8 @@ def main():
 
             # calculating total reward for episode 
             total_reward += reward    
+            if render_viz:
+                env.render(total_reward, episode=episode + 1)
 
             if terminated:
                 print("Terminal temperature hit!")

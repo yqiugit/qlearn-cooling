@@ -151,7 +151,7 @@ class DataCentreEnv(gym.Env):
 
         return self._get_obs(), reward, terminated, truncated, {}
     
-    def render(self, total_reward_sum):
+    def render(self, total_reward_sum, episode = None):
         """Rendering a heatmap of the different clusters alaongside the percent of airflows 
         sent to each one respectfully"""
         
@@ -267,9 +267,13 @@ class DataCentreEnv(gym.Env):
                 bbox=dict(facecolor="black", alpha=0.5, pad=2)
             )
             self._cluster_texts.append(txt)
+        if episode is not None:
+            title = f"Episode {episode} | Step {self._current_step} | Total Reward = {total_reward_sum:.2f}"
+        else:
+            title = f"Step {self._current_step} | Total Reward = {total_reward_sum:.2f}"
 
         self._fig.suptitle(
-            f"Step {self._current_step} | Total Reward = {total_reward_sum:.2f}",
+            title ,
             fontsize=16,
             fontweight="bold"
         )
