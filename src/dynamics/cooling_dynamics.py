@@ -27,8 +27,8 @@ def update_temperature(T_current, airflow_percent, mass_flow_max, T_supply,Q_wor
 def update_temperature_rc(T_air, T_it, 
                           airflow_percent, Q_workload, 
                           rho = 1.2, c_p = 1005, V = 100, 
-                          mass_steel = 5, cp_steel = 500,
-                          mass_copper = 1, cp_copper = 385,
+                          mass_steel = 2.8, cp_steel = 500,
+                          mass_copper = 0.5, cp_copper = 385,
                           R_it = 0.02,
                           R_cool_base = 0.002, T_supply = 14.0,
                           dt = 300, num_gpu = 1
@@ -51,20 +51,26 @@ def update_temperature_rc(T_air, T_it,
     dt = 300 # seconds
     """
 
-    mass_steel = mass_steel * num_gpu
-    mass_copper = mass_copper * num_gpu
+    mass_steel_total = mass_steel * num_gpu
+    mass_copper_total = mass_copper * num_gpu
 
-    C_air = rho * c_p * V # Air thermal capacitance ~1.2e5 J/K
-    C_it = mass_steel *cp_steel + mass_copper * cp_copper # J/K (thermal capaciatance of servers/racks)
+    C_air = rho * c_p * V 
+    C_it = mass_steel_total * cp_steel + mass_copper_total * cp_copper 
 
-    # Cooling resistance scales inversely with fan speed
-    R_cool = R_cool_base / max(airflow_percent, 0.05) 
+    # 2. Scale Thermal Resistance (The Fix)
+    # More GPUs = More surface area = Lower Resistance (Parallel paths)
+    R_it_effective = R_it / num_gpu
+    R_cool_base_effective = R_cool_base / num_gpu
 
-    # Heat transfer terms
-    Q_it_to_air = (T_it - T_air) / R_it  # Heat from IT to air
-    Q_cool = (T_supply - T_air) / R_cool # Cooling effect
+    # 3. Calculate Cooling Resistance using Effective Base
+    # Scales inversely with fan speed
+    R_cool = R_cool_base_effective / max(airflow_percent, 0.05)
 
-    # Temperature updates
+    # 4. Heat transfer terms (Using effective resistances)
+    Q_it_to_air = (T_it - T_air) / R_it_effective  # Heat from IT to air
+    Q_cool = (T_supply - T_air) / R_cool           # Heat removal
+
+    # 5. Temperature updates
     T_it_next = T_it + (dt / C_it) * (Q_workload - Q_it_to_air)
     T_air_next = T_air + (dt / C_air) * (Q_it_to_air + Q_cool)
 

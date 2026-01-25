@@ -5,30 +5,24 @@ import data_center as dc
 import temp_agent as ag
 
 def discretize_obs(obs):
-    num_c = len(obs) // 2
-    temps = obs[:num_c]
-    fans = obs[num_c:]
 
-    # Temperature Bins
-    temp_bins = tuple(int(np.clip(T * 10, 0, 199)) for T in temps) 
+    # Temperature Bins (1 degree bins)
+    temp_bins = tuple(int(np.clip(T // 1.0, 0, 59)) for T in obs)
     
-    # Fan speed bins
-    fan_bins = tuple(int(np.clip(f * 19.9, 0, 19)) for f in fans)
-    
-    return temp_bins + fan_bins
+    return temp_bins
 
 def main():
     #hyper parameters
     learning_rate = 0.01
     discount_factor = 0.95
-    n_episodes = 2500
+    n_episodes = 10000
     start_epsilon = 1.0
-    epsilon_decay = 0.999
-    final_epsilon = 0.02
+    epsilon_decay = 0.9995
+    final_epsilon = 0.0
     render_viz = False
     num_clusters = 2
-    num_gpus = 50
-    dt = 30
+    num_gpus = 100
+    dt = 5
     SEED = 42
 
     #instantiate data center eviornment
@@ -46,12 +40,6 @@ def main():
         num_clusters= num_clusters
     )
 
-    #store values for visulization of last episode
-    reward_history = []
-    state_history = []
-    fan_history = []
-    workload_history = []
-
     print(f"Training Starting for {num_clusters} clusters!")
     obs, _ = env.reset(seed=SEED)
 
@@ -64,40 +52,74 @@ def main():
         total_reward = 0
 
         while not done:
-
+        
             action_idx = agent.select_action(disc_obs)   #choose next action using eps-greedy
             action = agent.action_list[action_idx]
 
             # Take step in environment using selected action
             next_obs, reward, terminated, truncated, _ = env.step(action)  
-            disc_next_obs = discretize_obs(next_obs)  
+            disc_next_obs = discretize_obs(next_obs)
+
             # calculating total reward for episode 
-            total_reward+=reward 
-            if render_viz:
-                env.render(total_reward)     
+            total_reward += reward    
+
+            if terminated:
+                print("Terminal temperature hit!")
 
             done = truncated or terminated          #check for episode end condition
-
             #update Q-value based on experience
             agent.update(disc_obs, action_idx, reward, terminated, truncated, disc_next_obs) 
-            obs=next_obs
-
-            # Saving key data from the last episode
-            if episode == n_episodes - 1:
-                state_history.append(env._agent_temp.copy())
-                fan_history.append(env._fan_speed.copy())
-                reward_history.append(reward)
-                step_workload = np.array([
-                                env.workload_arr[i][env._current_step - 1]
-                                for i in range(num_clusters)
-                            ])
-                workload_history.append(step_workload)
+            disc_obs = disc_next_obs
 
         #decay exploration rate
         agent.epsilon_decay()
 
         print(f"Episode {episode}, total reward: {total_reward:.2f}, epsilon: {agent.eps:.3f}")
+    
+    print("Training complete! Running Evaluation Now!")
 
+    # testing loop (explotation only)
+    #store values for visulization
+    reward_history = []
+    state_history = []
+    fan_history = []
+    workload_history = []
+
+    agent.eps = 0.0
+    obs, _ = env.reset(seed=SEED)                     #reset enviornment at the start of every episode
+    done = False                                
+    total_reward = 0
+
+    while not done:
+        disc_obs = discretize_obs(obs)                           #convert to hashable type
+
+        action_idx = agent.select_action(disc_obs)   #choose next action using eps-greedy
+        action = agent.action_list[action_idx]
+
+        # Variables for plotting
+        state_history.append(env._agent_temp.copy())
+        fan_history.append(env._fan_speed.copy())
+        step_workload = np.array([
+                        env.workload_arr[i][env._current_step]
+                        for i in range(num_clusters)
+                        ])
+        workload_history.append(step_workload)
+
+        # Take step in environment using selected action
+        next_obs, reward, terminated, truncated, _ = env.step(action) 
+
+        # Logging reward
+        reward_history.append(reward)
+
+        # calculating total reward for episode 
+        total_reward+=reward 
+        if render_viz:
+            env.render(total_reward)     
+
+        done = truncated or terminated          #check for episode end condition
+        obs = next_obs
+
+    print(f"Total reward for evaluation: {total_reward:.2f}")
     # Converting to numpy arrays 
     reward_history = np.array(reward_history)
     state_history = np.array(state_history)
@@ -105,10 +127,9 @@ def main():
     workload_history = np.array(workload_history)
     
     # charting the results from the final episode
-    chart_reuslts(num_clusters, env, n_episodes, reward_history, state_history, fan_history, workload_history)
+    chart_reuslts(num_clusters, env, reward_history, state_history, fan_history, workload_history)
 
-def chart_reuslts(num_clusters, env, n_episodes, reward_history, state_history, fan_history, workload_history):
-    print("Traning complete! Showing Charts Now!")
+def chart_reuslts(num_clusters, env, reward_history, state_history, fan_history, workload_history):
 
     # plot temp, action, reward and workload
     T = state_history.shape[0]
@@ -120,7 +141,7 @@ def chart_reuslts(num_clusters, env, n_episodes, reward_history, state_history, 
             sharex=True
         )
 
-        fig.suptitle(f"Cluster {cluster_id} (Episode {n_episodes})", fontsize=14)
+        fig.suptitle(f"Cluster {cluster_id} (Evaluation)", fontsize=14)
 
         # Temperature
         axs[0].plot(state_history[:, cluster_id], linewidth=2)
@@ -168,7 +189,7 @@ def chart_reuslts(num_clusters, env, n_episodes, reward_history, state_history, 
     plt.plot(reward_history, linewidth=2)
     plt.xlabel("Time Step")
     plt.ylabel("Reward")
-    plt.title(f"Reward (Episode {n_episodes})")
+    plt.title(f"Reward (Evaluation)")
     plt.grid(alpha=0.3)
     plt.show()
 
