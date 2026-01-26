@@ -62,11 +62,16 @@ class DataCentreEnv(gym.Env):
         self.target_temp = 24
 
     def _get_obs(self):
-        #TODO ADD NOISE
+        """observes cluster temperatures with noise"""
+
+        baseline_std = 0.4
+        proportional_std = 0.01
+
+        total_std = baseline_std + (proportional_std * np.abs(self._agent_temp))
+        noise = np.random.normal(loc=0.0, scale=total_std, size=self.num_clusters)
 
         #returns current temperature observation
-        return np.concatenate([self._agent_temp]).astype(np.float32)
-
+        return (self._agent_temp + noise).astype(np.float32)
 
     def reset(self, seed=None, options=None):
         """reset env to initial state"""
