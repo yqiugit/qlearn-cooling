@@ -46,8 +46,8 @@ class DataCentreEnv(gym.Env):
         self.action_space = gym.spaces.Discrete(3)
         self._action_to_change = {
             0: 0,
-            1: +0.15,
-            2: -0.15,
+            1: +0.1,
+            2: -0.1,
         }
 
         self.cluster_size = 20
@@ -74,7 +74,7 @@ class DataCentreEnv(gym.Env):
         super().reset(seed=seed)
 
         #initialize cluster temp (to start somewhere in desriable range) and fan speed
-        self._agent_temp = np.random.uniform(22, 26, size=self.num_clusters)
+        self._agent_temp = np.random.uniform(22, 25, size=self.num_clusters)
         self._air_temp = self._agent_temp.copy()
         self._fan_speed = np.full(self.num_clusters, 0.5 / self.num_clusters)
         self._current_step = 0
@@ -134,7 +134,7 @@ class DataCentreEnv(gym.Env):
 
         #reward and fan speed of cluster i
         for i in range(self.num_clusters):
-            self._total_reward[i]= rf.temperature_reward(self._agent_temp[i], T_min = 20, T_max = 29)
+            self._total_reward[i]= rf.temperature_reward(self._agent_temp[i], T_min = 21.5, T_max = 26.5)
             self._total_fan_speed[i] = self._fan_speed[i]
 
         reward = rf.return_total_reward(self._total_fan_speed, self._total_reward, weight_temp=0.85)

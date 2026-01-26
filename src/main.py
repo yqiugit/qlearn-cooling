@@ -5,10 +5,8 @@ import data_center as dc
 import temp_agent as ag
 
 def discretize_obs(obs):
-
-    # Temperature Bins (1 degree bins)
-    temp_bins = tuple(int(np.clip(T // 1.0, 0, 59)) for T in obs)
-    
+    # Temperature Bins (0.5 degree bins)
+    temp_bins = tuple(int(np.clip(T * 2, 0, 119)) for T in obs)
     return temp_bins
 
 def main():
@@ -47,7 +45,6 @@ def main():
     for episode in tqdm(range(n_episodes)): 
         obs, _ = env.reset()                     #reset enviornment at the start of every episode
         disc_obs = discretize_obs(obs)                           #convert to hashable type
-        disc_obs = discretize_obs(obs)                           #convert to hashable type
 
         done = False                                
         total_reward = 0
@@ -81,7 +78,7 @@ def main():
     
     print("Training complete! Running Evaluation Now!")
 
-    # testing loop (explotation only)
+    # Testing loop (explotation only)
     #store values for visulization
     reward_history = []
     state_history = []
@@ -94,7 +91,7 @@ def main():
     total_reward = 0
 
     while not done:
-        disc_obs = discretize_obs(obs)                           #convert to hashable type
+        disc_obs = discretize_obs(obs)
 
         action_idx = agent.select_action(disc_obs)   #choose next action using eps-greedy
         action = agent.action_list[action_idx]
@@ -146,6 +143,7 @@ def chart_reuslts(num_clusters, env, reward_history, state_history, fan_history,
 
         # Temperature
         axs[0].plot(state_history[:, cluster_id], linewidth=2)
+        # Target temp line
         axs[0].axhline(
             env.target_temp,
             linestyle="--",
@@ -153,6 +151,7 @@ def chart_reuslts(num_clusters, env, reward_history, state_history, fan_history,
             label="Target Temp (24°C)",
             color="green"
         )
+        # Lower bound temp line 
         axs[0].axhline(
             18,
             linestyle="--",
@@ -160,6 +159,7 @@ def chart_reuslts(num_clusters, env, reward_history, state_history, fan_history,
             label="Ideal Lower Bound (18°C)", 
             color="blue"
         )
+        # Upper bound temp line
         axs[0].axhline(
             30,
             linestyle="--",

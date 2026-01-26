@@ -5,7 +5,7 @@ def temperature_reward(T, T_min=18.0, T_max=30.0):
     
     if T_min <= T <= T_max:
         # Positive reward: linear decay from mean
-        reward = -(3/36) * (T-T_min) * (T-T_max)
+        reward = - 1/2 * (T-T_min) * (T-T_max)
     elif T < T_min:
         # Negative reward: increasing negativity outside bounds
         reward = np.exp(T-T_min) - 1
@@ -15,7 +15,7 @@ def temperature_reward(T, T_min=18.0, T_max=30.0):
     return reward
 
 def return_total_reward(airflow_consumption: list, cluster_temperature_rwd: list, weight_temp = 0.85):
-    airflow_penalty = np.sum(np.square(airflow_consumption)) 
+    airflow_penalty = np.sum(airflow_consumption)
     total_reward = (weight_temp * sum(cluster_temperature_rwd)) - ((1-weight_temp) * airflow_penalty)
     return total_reward
     
@@ -23,7 +23,7 @@ def return_total_reward(airflow_consumption: list, cluster_temperature_rwd: list
 def plot_temperature_reward():
     # Generate temperatures from 10 to 38 C
     temps = np.linspace(10, 38, 500)
-    rewards = [temperature_reward(T) for T in temps]
+    rewards = [temperature_reward(T, T_min = 21.5, T_max = 26.5) for T in temps]
 
     # Plot
     plt.figure(figsize=(8,5))
@@ -34,7 +34,7 @@ def plot_temperature_reward():
     plt.title('Temperature Reward Function')
     plt.xlabel('Temperature (°C)')
     plt.ylabel('Reward')
-    plt.ylim(-1.1, 1.1)
+    plt.ylim(-1.1, 4.1)
     plt.grid(True)
     plt.legend()
     plt.show()
