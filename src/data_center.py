@@ -145,7 +145,7 @@ class DataCentreEnv(gym.Env):
         reward = rf.return_total_reward(self._total_fan_speed, self._total_reward, weight_temp=0.7)
 
         # step end condition
-        terminated = np.any((self._agent_temp > 42.0) | (self._agent_temp < 14.2)) 
+        terminated = np.any((self._agent_temp > 42.0) | (self._agent_temp < 14.5)) 
         truncated = self._current_step >= self._MAX_steps - 1
 
         if terminated:
