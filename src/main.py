@@ -5,12 +5,17 @@ import data_center as dc
 import temp_agent as ag
 
 def discretize_obs(obs):
-    # Temperature Bins (0.5 degree bins)
-    temp_bins = tuple(int(np.clip(T * 2, 0, 119)) for T in obs)
+    """
+    POMDP observation from env is shape: (num_clusters, window_len)
+    For tabular Q-learning, we discretize ONLY the most recent temp in the window
+    (keeps state space manageable).
+    """
+    last = obs[:, -1]  # most recent observed temp per cluster
+    temp_bins = tuple(int(np.clip(T * 2, 0, 119)) for T in last)  # 0.5°C bins up to 59.5
     return temp_bins
 
 def main():
-    #hyper parameters
+    # hyper parameters
     learning_rate = 0.01
     discount_factor = 0.95
     n_episodes = 10000
@@ -18,186 +23,160 @@ def main():
     epsilon_decay = 0.9995
     final_epsilon = 0.0
     render_viz = False
+
     num_clusters = 2
     num_gpus = 100
     dt = 5
+    window_len = 10
     SEED = 42
 
-    #instantiate data center eviornment
-    env = dc.DataCentreEnv(num_clusters = num_clusters, num_gpus = num_gpus, dt = dt, seed = SEED) 
+    # instantiate data center environment (now returns sliding-window obs)
+    env = dc.DataCentreEnv(
+        num_clusters=num_clusters,
+        num_gpus=num_gpus,
+        dt=dt,
+        seed=SEED,
+        window_len=window_len
+    )
     env.action_space.seed(SEED)
 
-    #instantiate learning agent
+    # IMPORTANT:
+    # Your env action_space is MultiDiscrete([3]*num_clusters),
+    # so there are 3 actions PER cluster (0,1,2).
     agent = ag.TempAgent(
-        n_actions=env.action_space.n,
+        n_actions=3,
         learning_rate=learning_rate,
         discount_factor=discount_factor,
         eps=start_epsilon,
         eps_decay=epsilon_decay,
         min_eps=final_epsilon,
-        num_clusters= num_clusters
+        num_clusters=num_clusters
     )
 
     print(f"Training Starting for {num_clusters} clusters!")
     obs, _ = env.reset(seed=SEED)
 
-    #training loop
-    for episode in tqdm(range(n_episodes)): 
-        obs, _ = env.reset()                     #reset enviornment at the start of every episode
-        disc_obs = discretize_obs(obs)                           #convert to hashable type
+    # training loop
+    for episode in tqdm(range(n_episodes)):
+        obs, _ = env.reset()                 # reset environment each episode
+        disc_obs = discretize_obs(obs)       # hashable discrete state
 
-        done = False                                
-        total_reward = 0
+        done = False
+        total_reward = 0.0
 
         while not done:
-        
-            action_idx = agent.select_action(disc_obs)   #choose next action using eps-greedy
-            action = agent.action_list[action_idx]
+            # choose action (eps-greedy)
+            action_idx = agent.select_action(disc_obs)
+            action = agent.action_list[action_idx]   # must be a vector of length num_clusters
 
-            # Take step in environment using selected action
-            next_obs, reward, terminated, truncated, _ = env.step(action)  
+            # step environment
+            next_obs, reward, terminated, truncated, _ = env.step(action)
             disc_next_obs = discretize_obs(next_obs)
 
-            # calculating total reward for episode 
-            total_reward += reward    
+            # accumulate reward
+            total_reward += reward
             if render_viz:
                 env.render(total_reward, episode=episode + 1)
 
             if terminated:
                 print("Terminal temperature hit!")
 
-            done = truncated or terminated          #check for episode end condition
-            #update Q-value based on experience
-            agent.update(disc_obs, action_idx, reward, terminated, truncated, disc_next_obs) 
+            done = truncated or terminated
+
+            # Q update
+            agent.update(disc_obs, action_idx, reward, terminated, truncated, disc_next_obs)
             disc_obs = disc_next_obs
 
-        #decay exploration rate
+        # decay exploration
         agent.epsilon_decay()
-
         print(f"Episode {episode}, total reward: {total_reward:.2f}, epsilon: {agent.eps:.3f}")
-    
+
     print("Training complete! Running Evaluation Now!")
 
-    # Testing loop (explotation only)
-    #store values for visulization
+    # Evaluation loop (exploitation only)
     reward_history = []
     state_history = []
     fan_history = []
     workload_history = []
 
     agent.eps = 0.0
-    obs, _ = env.reset(seed=SEED)                     #reset enviornment at the start of every episode
-    done = False                                
-    total_reward = 0
+    obs, _ = env.reset(seed=SEED)
+    done = False
+    total_reward = 0.0
 
     while not done:
         disc_obs = discretize_obs(obs)
 
-        action_idx = agent.select_action(disc_obs)   #choose next action using eps-greedy
+        action_idx = agent.select_action(disc_obs)
         action = agent.action_list[action_idx]
 
-        # Variables for plotting
+        # Variables for plotting (true internal states, for debugging/plots)
         state_history.append(env._agent_temp.copy())
         fan_history.append(env._fan_speed.copy())
         step_workload = np.array([
-                        env.workload_arr[i][env._current_step]
-                        for i in range(num_clusters)
-                        ])
+            env.workload_arr[i][env._current_step]
+            for i in range(num_clusters)
+        ])
         workload_history.append(step_workload)
 
-        # Take step in environment using selected action
-        next_obs, reward, terminated, truncated, _ = env.step(action) 
+        next_obs, reward, terminated, truncated, _ = env.step(action)
 
-        # Logging reward
         reward_history.append(reward)
-
-        # calculating total reward for episode 
-        total_reward+=reward 
+        total_reward += reward
         if render_viz:
-            env.render(total_reward)     
+            env.render(total_reward)
 
-        done = truncated or terminated          #check for episode end condition
+        done = truncated or terminated
         obs = next_obs
 
     print(f"Total reward for evaluation: {total_reward:.2f}")
-    # Converting to numpy arrays 
+
+    # Convert to numpy arrays for plotting
     reward_history = np.array(reward_history)
     state_history = np.array(state_history)
     fan_history = np.array(fan_history)
     workload_history = np.array(workload_history)
-    
+
     # charting the results from the final episode
     chart_reuslts(num_clusters, env, reward_history, state_history, fan_history, workload_history)
 
 def chart_reuslts(num_clusters, env, reward_history, state_history, fan_history, workload_history):
-
     for cluster_id in range(num_clusters):
-        # going through each cluster and plotting temp, action, and workload
-        fig, axs = plt.subplots(
-            3, 1,
-            figsize=(10, 8),
-            sharex=True
-        )
-
+        fig, axs = plt.subplots(3, 1, figsize=(10, 8), sharex=True)
         fig.suptitle(f"Cluster {cluster_id} (Evaluation)", fontsize=14)
 
         # Temperature
         axs[0].plot(state_history[:, cluster_id], linewidth=2)
-        # Target temp line
-        axs[0].axhline(
-            env.target_temp,
-            linestyle="--",
-            alpha=0.7,
-            label="Target Temp (24°C)",
-            color="green"
-        )
-        # Lower bound temp line 
-        axs[0].axhline(
-            18,
-            linestyle="--",
-            alpha=0.7,
-            label="Ideal Lower Bound (18°C)", 
-            color="blue"
-        )
-        # Upper bound temp line
-        axs[0].axhline(
-            30,
-            linestyle="--",
-            alpha=0.7,
-            label="Ideal Upper Bound (30°C)",
-            color="red"
-        )
-
-        axs[0].set_ylabel(f"Temp (°C) ")
+        axs[0].axhline(env.target_temp, linestyle="--", alpha=0.7, label="Target Temp (24°C)", color="green")
+        axs[0].axhline(18, linestyle="--", alpha=0.7, label="Ideal Lower Bound (18°C)", color="blue")
+        axs[0].axhline(30, linestyle="--", alpha=0.7, label="Ideal Upper Bound (30°C)", color="red")
+        axs[0].set_ylabel("Temp (°C)")
         axs[0].legend()
         axs[0].grid(alpha=0.3)
 
         # Fan Speed
         axs[1].plot(fan_history[:, cluster_id], linewidth=2)
-        axs[1].set_ylabel(f"Fan Speed")
+        axs[1].set_ylabel("Fan Speed")
         axs[1].set_ylim(0, 1.0)
         axs[1].grid(alpha=0.3)
 
         # Workload
         axs[2].plot(workload_history[:, cluster_id] / 1000, linewidth=2)
-        axs[2].set_ylabel(f"Workload (kW)")
+        axs[2].set_ylabel("Workload (kW)")
         axs[2].set_xlabel("Time Step")
         axs[2].grid(alpha=0.3)
 
         plt.tight_layout(rect=[0, 0, 1, 0.96])
 
-    # Plotting the overall reward
+    # Overall reward
     plt.figure(figsize=(10, 4))
     plt.plot(reward_history, linewidth=2)
     plt.xlabel("Time Step")
     plt.ylabel("Reward")
-    plt.title(f"Reward (Evaluation)")
+    plt.title("Reward (Evaluation)")
     plt.grid(alpha=0.3)
     plt.show()
 
-
 if __name__ == "__main__":
     main()
-
-
 
