@@ -1,5 +1,5 @@
-# MTHE493 Captsone
-Using a Q Learning approach for data centre cooling.
+# Q-Learning for Data Center Cooling 
+An Engineering Capstone project focused on developing a reinforcement learning controller using Q-Learning to optimize energy efficiency in data center cooling systems. 
 
 ## Installation
 
